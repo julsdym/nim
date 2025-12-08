@@ -1,0 +1,166 @@
+Project 4 — nimd
+Extra Credit Version (Multiprocess Server)
+
+This project implements nimd, a networked Nim game server that communicates using the NGP protocol.
+We completed the Extra Credit version, which requires supporting multiple simultaneous games by using fork() to create a separate process for each match.
+
+The server accepts connections from clients, matches players in pairs, and manages a full game of Nim using the standard 1–3–5–7–9 pile configuration. All protocol messages follow the project specification.
+
+Extra Credit Strategy: Using fork()
+
+For the extra credit, we had to support independent games occurring at the same time. Our approach:
+
+1. Parent process: lobby + connection manager
+
+The main server process accepts all incoming TCP client connections.
+
+When two clients are ready to play, the parent process:
+Bundles them as a pair.
+Creates a child process with fork() to manage their game session.
+
+2. Child process and how it helped us build isolated game engine
+
+Each child process will: 
+Receives file descriptors of the two matched clients.
+Runs the entire Nim game loop in that process only.
+
+Sends BEGN, MOVE, INVL, OVER, and other messages according to NGP.
+
+If one client disconnects, the child informs the other and terminates cleanly and it will then Exit when the match finishes.
+
+This guarantees:
+
+No shared state between games.
+
+No blocking between matches.
+
+3. Active player tracking
+
+We maintain a shared memory region (mmap) to store which usernames are "active" to prevent duplicates:
+
+typedef struct { 
+    char name[MAXNAME+1]; 
+    int in_use; 
+} ActivePlayer;
+
+
+Access to this structure is done only in the parent process, ensuring no race conditions across forks.
+
+TEST PROGRAMS
+
+The following test programs were included to verify protocol correctness and game behavior.
+
+testc — Standard Nim Client
+
+Features: 
+
+ Connects to the nimd server.
+
+Waits to be paired into a match.
+
+Prompts the user for:
+The pile to remove stones from.
+The number of stones to remove.
+
+Prevents illegal actions:
+Moving out of turn.
+Selecting invalid piles.
+Removing too many stones.
+
+testc is the primary tool used to confirm that the server’s game logic and NGP message formatting are correct.
+
+SECOND TEST 
+
+Manual Testing With rawc (Raw NGP Client)
+
+To verify that the server correctly implements the NGP protocol, you can use the provided rawc program to send messages manually.
+This allows you to see the exact message frames exchanged between client and server.
+
+1. Start the server
+
+In Terminal 1:
+
+./nimd 12345
+
+The server is now listening on port 12345 for incoming connections.
+
+2. Open a raw client and send OPEN
+
+In Terminal 2:
+
+./rawc localhost 12345
+
+Type the following NGP message manually:
+
+0|11|OPEN|Alice|
+
+Explanation:
+
+Payload is OPEN|Alice|
+
+Payload length = 11 bytes
+
+Full frame = 0|11|OPEN|Alice|
+
+Expected server response:
+
+0|05|WAIT|
+
+Because:
+
+Payload WAIT| is 5 bytes
+
+No fields are included when a player successfully enters the waiting queue.
+
+3. Open a second raw client
+
+In Terminal 3:
+
+./rawc localhost 12345
+
+Send:
+
+0|11|OPEN|Bob|
+
+Expected server response:
+
+0|05|WAIT|
+
+At this point, two players (Alice and Bob) are waiting.
+The server immediately pairs them and starts a new game in a separate process/thread.
+
+4. Game begins (NAME + PLAY messages)
+
+Each client will receive a NAME message:
+
+Alice receives:
+
+0|??|NAME|1|Bob|
+
+
+Bob receives:
+
+0|??|NAME|2|Alice|
+
+Then both receive the first PLAY message:
+
+0|??|PLAY|1|1 3 5 7 9|
+
+Indicating:
+
+Player 1 moves first
+
+Initial board: 1 3 5 7 9
+
+5. Extra Credit Test
+
+While it is Alice’s turn, have Bob send:
+
+0|07|MOVE|1|1|
+
+Because Bob attempted to move before his turn, the server sends:
+
+0|16|FAIL|31 Impatient|
+
+This demonstrates the extra-credit requirement is implemented correctly.
+
