@@ -1,22 +1,3 @@
-/* nimd.c
- *
- * Full spec-compliant Nim server implementing NGP v0 (Project IV).
- * Integrates with provided network.c/network.h and pbuf.c/pbuf.h.
- *
- * Build:
- *   gcc -g -Wall -std=c99 -O2 -o nimd nimd.c network.c pbuf.c
- *
- * Behavior:
- *  - Uses open_listener(service, queue) from network.c
- *  - Implements NGP message framing strictly: 0|LL|TYPE|...|
- *  - Implements required FAIL codes and close-vs-keep behavior
- *  - Parent matches waiting OPEN clients; forks child per game
- *  - Child handles game with select() so out-of-turn MOVE yields FAIL 31 immediately
- *  - Shared active-player table via mmap to prevent duplicate names across games
- *
- * Conforms to p4.pdf and is compatible with provided testc & rawc.
- */
-
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
